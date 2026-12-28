@@ -18,6 +18,7 @@ import { useWorklist } from '../hooks/useWorklist';
 import { mockRadiologists, MOCK_CURRENT_RADIOLOGIST_ID } from '../mock';
 import type { Study, StudyNote, StudyPriority, StudySortField } from '../models';
 import { getViewerLaunchUrl } from '../utils/getViewerLaunchUrl';
+import { DeleteStudyDialog, DeletedStudies } from '../components/worklist/DeletedStudies';
 
 function getUserIdentity(user: any): { id: string | null; name: string } {
   let claims = user?.profile || user || {};
@@ -57,6 +58,8 @@ export function RadiologistWorklist() {
   const worklist = useWorklist();
   const [selectedStudy, setSelectedStudy] = useState<Study | null>(null);
   const [notesStudy, setNotesStudy] = useState<Study | null>(null);
+  const [deleteStudy, setDeleteStudy] = useState<Study | null>(null);
+  const [showDeletedStudies, setShowDeletedStudies] = useState(false);
   const [pendingViewerStudy, setPendingViewerStudy] = useState<Study | null>(null);
   const [priorityStudy, setPriorityStudy] = useState<Study | null>(null);
   const [nextPriority, setNextPriority] = useState<StudyPriority>('ROUTINE');
@@ -274,6 +277,9 @@ export function RadiologistWorklist() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {demoRole === 'PACS_ADMIN' && services.dataSource !== 'MOCK' && (
+            <Button type="button" variant="outline" onClick={() => setShowDeletedStudies(true)}>Deleted Studies</Button>
+          )}
           {notice && (
             <span
               role="status"
@@ -351,8 +357,15 @@ export function RadiologistWorklist() {
         currentUserId={currentUser.id}
         busy={busyStudyId === selectedStudy?.id}
         handlers={handlers}
+        onDelete={setDeleteStudy}
         onClose={() => worklist.selectStudy(null)}
       />
+      {demoRole === 'PACS_ADMIN' && <DeleteStudyDialog study={deleteStudy} token={user?.access_token || ''}
+        onClose={() => setDeleteStudy(null)} onChanged={() => {
+          worklist.selectStudy(null); void worklist.refresh();
+        }} />}
+      {demoRole === 'PACS_ADMIN' && showDeletedStudies && <DeletedStudies token={user?.access_token || ''}
+        onClose={() => setShowDeletedStudies(false)} />}
       <StudyNotesDialog
         study={notesStudy}
         busy={busyStudyId === notesStudy?.id}

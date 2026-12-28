@@ -27,6 +27,7 @@ export function StudyDetailsDrawer({
   busy,
   handlers,
   onClose,
+  onDelete,
 }: {
   study: Study | null;
   radiologists: Radiologist[];
@@ -35,6 +36,7 @@ export function StudyDetailsDrawer({
   busy: boolean;
   handlers: StudyActionHandlers;
   onClose: () => void;
+  onDelete: (study: Study) => void;
 }) {
   const { services } = useDashboardContext();
   const [source, setSource] = useState<StudySourceDevice | null>(null);
@@ -150,6 +152,12 @@ export function StudyDetailsDrawer({
                 }
               >
                 {reservedByMe ? 'Release Reservation' : reservedByAnother ? 'Reserved' : 'Reserve'}
+              </Button>
+            )}
+            {role === 'PACS_ADMIN' && (
+              <Button type="button" size="sm" variant="outline" disabled={busy}
+                onClick={() => onDelete(study)}>
+                Delete Study
               </Button>
             )}
             {role === 'PACS_ADMIN' && (
