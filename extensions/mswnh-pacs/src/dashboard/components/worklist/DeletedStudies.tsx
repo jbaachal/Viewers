@@ -5,7 +5,7 @@ import { formatKampalaDateTime } from '../../utils/formatDashboardDate';
 import { useDialogAccessibility } from '../../hooks/useDialogAccessibility';
 
 type Preview = { patientName: string; examination: string; modality: string;
-  dateReceived: string; dateReported: string | null; archiveSizeBytes: number };
+  dateReceived: string; dateReported: string | null; archiveAvailable: boolean; archiveSizeBytes: number | null };
 type Deleted = { studyInstanceUid: string; patientName: string; procedureName: string;
   modality: string; archiveDeletedAt: string | null; deletionRequestedAt: string };
 type Details = { study: Deleted; report: Record<string, unknown> | null;
@@ -51,7 +51,8 @@ export function DeleteStudyDialog({ study, token, onClose, onChanged }: {
     try {
       await request(`/api/administration/deleted-studies/${encodeURIComponent(study.id)}`, token, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password, version: study.version, rejectionCode: rejectionCode || null }),
+        body: JSON.stringify({ password, version: study.version, rejectionCode: rejectionCode || null,
+          archiveMustBeMissing: preview?.archiveAvailable === false }),
       });
       setPassword(''); onClose(); onChanged();
     } catch (reason) {
@@ -63,19 +64,21 @@ export function DeleteStudyDialog({ study, token, onClose, onChanged }: {
     ['Patient name', preview.patientName], ['Examination', preview.examination],
     ['Modality', preview.modality], ['Date received', formatKampalaDateTime(preview.dateReceived)],
     ['Date reported', preview.dateReported ? formatKampalaDateTime(preview.dateReported) : 'Not reported'],
-    ['Archive size', `${(preview.archiveSizeBytes / 1048576).toFixed(2)} MB`],
+    ['Archive size', preview.archiveSizeBytes == null ? 'Not available' : `${(preview.archiveSizeBytes / 1048576).toFixed(2)} MB`],
   ];
   return <div className="bg-black/65 fixed inset-0 z-[120] grid place-items-center p-4" onMouseDown={() => !busy && onClose()}>
     <section ref={dialog.dialogRef} role="dialog" aria-modal="true" aria-label="Delete study" tabIndex={-1}
       onKeyDown={dialog.onKeyDown} onMouseDown={event => event.stopPropagation()}
       className="bg-background border-input max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-xl border p-5 shadow-2xl">
       <h2 className="text-foreground text-lg font-semibold">Delete study</h2>
-      <p className="text-muted-foreground mt-2 text-sm">Images will be permanently removed from the archive. Reports, notes and audit history will remain available to administrators.</p>
+      <p className="text-muted-foreground mt-2 text-sm">{preview?.archiveAvailable === false
+        ? 'This study is no longer in the archive. Confirm to clear it from the worklist. Its report, notes and audit history will remain available to administrators.'
+        : 'Images will be permanently removed from the archive. Reports, notes and audit history will remain available to administrators.'}</p>
       {!preview && !error && <p className="mt-4">Loading study details…</p>}
       {fields && <dl className="mt-4 grid grid-cols-2 gap-4">{fields.map(([label, value]) =>
         <div key={label}><dt className="text-muted-foreground text-xs uppercase">{label}</dt><dd className="text-foreground mt-1 text-sm">{value || 'Not available'}</dd></div>)}</dl>}
       <form onSubmit={event => void submit(event)} className="mt-5 space-y-4">
-        <label className="text-foreground grid gap-1 text-sm">Archive rejection reason (if applicable)
+        {preview?.archiveAvailable !== false && <label className="text-foreground grid gap-1 text-sm">Archive rejection reason (if applicable)
           <select value={rejectionCode} onChange={event => setRejectionCode(event.target.value)} className="border-input bg-background rounded-md border p-2">
             <option value="">No rejection reason — request direct deletion</option>
             <option value="113001">Rejected for quality reasons</option>
@@ -84,14 +87,14 @@ export function DeleteStudyDialog({ study, token, onClose, onChanged }: {
             <option value="113039">Data retention policy expired</option>
           </select>
           <span className="text-muted-foreground text-xs">Choose a reason only if it applies. Some archives require rejection before deletion.</span>
-        </label>
+        </label>}
         <label className="text-foreground grid gap-1 text-sm">Confirm your password
           <input type="password" autoComplete="current-password" value={password}
             onChange={event => setPassword(event.target.value)} className="border-input bg-background rounded-md border p-2" />
         </label>
         {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
         <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={!preview || !password || !study.version || busy}>{busy ? 'Deleting…' : 'Delete Study'}</Button></div>
+          <Button type="submit" disabled={!preview || !password || !study.version || busy}>{busy ? 'Processing…' : preview?.archiveAvailable === false ? 'Clear from worklist' : 'Delete Study'}</Button></div>
       </form>
     </section>
   </div>;
