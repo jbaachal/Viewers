@@ -1,4 +1,4 @@
-import type { AccountService } from './AccountService';
+import type { AccountAppearance, AccountService } from './AccountService';
 
 export class AccountApiError extends Error {
   constructor(
@@ -11,11 +11,39 @@ export class AccountApiError extends Error {
 }
 
 export class ApiAccountService implements AccountService {
+  private appearanceWrites: Promise<void> = Promise.resolve();
   constructor(
     private readonly baseUrl: string,
     private readonly getAuthorizationHeaders: () => Record<string, string>,
     private readonly handleUnauthenticated?: () => void
   ) {}
+
+  async getAppearance(): Promise<AccountAppearance | null> {
+    await this.appearanceWrites.catch(() => undefined);
+    const response = await fetch(`${this.baseUrl.replace(/\/$/, '')}/api/account/appearance`, {
+      headers: { Accept: 'application/json', ...this.getAuthorizationHeaders() },
+    });
+    if (response.status === 401) this.handleUnauthenticated?.();
+    if (!response.ok) throw new AccountApiError(response.status, 'Could not load your appearance preference.');
+    const data = await response.json();
+    return ['light', 'dark', 'system'].includes(data.appearance) ? data.appearance : null;
+  }
+
+  setAppearance(appearance: AccountAppearance): Promise<void> {
+    const write = this.appearanceWrites.catch(() => undefined).then(() => this.saveAppearance(appearance));
+    this.appearanceWrites = write;
+    return write;
+  }
+
+  private async saveAppearance(appearance: AccountAppearance): Promise<void> {
+    const response = await fetch(`${this.baseUrl.replace(/\/$/, '')}/api/account/appearance`, {
+      method: 'PUT',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...this.getAuthorizationHeaders() },
+      body: JSON.stringify({ appearance }),
+    });
+    if (response.status === 401) this.handleUnauthenticated?.();
+    if (!response.ok) throw new AccountApiError(response.status, 'Could not save your appearance preference.');
+  }
 
   async changePassword(oldPassword: string, newPassword: string): Promise<void> {
     const response = await fetch(`${this.baseUrl.replace(/\/$/, '')}/api/account/password`, {

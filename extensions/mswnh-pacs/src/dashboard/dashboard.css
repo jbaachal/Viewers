@@ -4,10 +4,95 @@
   --mswnh-dashboard-healthy: 52 211 153;
   --mswnh-dashboard-info: 56 189 248;
   color-scheme: dark;
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* The shell owns scrolling; prevent the document background from scrolling into view. */
+body:has(.mswnh-dashboard) {
+  overflow: hidden;
 }
 
 .light .mswnh-dashboard {
   color-scheme: light;
+}
+
+.mswnh-dashboard-header {
+  background: #0c192c;
+  border-color: #344b69;
+}
+
+.mswnh-dashboard-sidebar {
+  background: #152339;
+  border-color: #344b69;
+}
+
+.mswnh-dashboard-search {
+  background: #1b2b40;
+  border-color: #617790;
+}
+
+.mswnh-nav-item {
+  position: relative;
+  color: #e4ebf5;
+}
+
+.mswnh-nav-item:hover {
+  background: #263c55;
+  color: #fff;
+}
+
+.mswnh-nav-item-active,
+.mswnh-nav-item-active:hover {
+  background: #285985;
+  color: #fff;
+}
+
+.mswnh-nav-item-active::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  border-radius: 3px;
+  background: #3dd5f3;
+  content: '';
+}
+
+.mswnh-dashboard-profile {
+  border-left: 1px solid #52647c;
+  border-radius: 0;
+  padding-left: 0.75rem;
+}
+
+/* Keep the OHIF layout inside the height available in the PACS shell. */
+.mswnh-integrated-viewer > div { height: 100%; }
+.mswnh-integrated-viewer > div > div:nth-child(2) { height: calc(100% - 52px) !important; }
+.mswnh-integrated-viewer [data-cy='return-to-work-list'] { display: none; }
+
+.light .mswnh-dashboard-header,
+.light .mswnh-dashboard-sidebar {
+  background: hsl(var(--card));
+  border-color: hsl(var(--border));
+}
+
+.light .mswnh-dashboard-search {
+  background: hsl(var(--background));
+  border-color: hsl(var(--input));
+}
+
+.light .mswnh-nav-item {
+  color: hsl(var(--foreground));
+}
+
+.light .mswnh-nav-item:hover {
+  background: hsl(var(--muted));
+}
+
+.light .mswnh-nav-item-active,
+.light .mswnh-nav-item-active:hover {
+  background: hsl(var(--primary) / 0.18);
+  color: hsl(var(--foreground));
 }
 
 .mswnh-dashboard * {

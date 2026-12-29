@@ -2,7 +2,6 @@ import i18n from 'i18next';
 import { id } from './id';
 import {
   initToolGroups,
-  ohif,
   cornerstone,
   mswnh,
   dicomsr,
@@ -28,7 +27,7 @@ export const extensionDependencies = {
 
 export const longitudinalInstance = {
   ...basicLayout,
-  id: ohif.layout,
+  id: '@mswnh/extension-pacs.layoutTemplateModule.integratedViewer',
   props: {
     ...basicLayout.props,
     // Literal panel lists; the mode route seeds them into the standard

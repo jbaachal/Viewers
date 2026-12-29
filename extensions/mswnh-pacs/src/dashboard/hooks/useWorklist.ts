@@ -205,6 +205,7 @@ export function useWorklist() {
 
   return {
     filters,
+    query,
     studies,
     total,
     loading,

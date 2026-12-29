@@ -9,6 +9,22 @@ export type NavigationItem = {
   children?: NavigationItem[];
 };
 
+// Worklist shortcuts share one route. Select one shortcut rather than marking
+// several links current when a user combines filters.
+export function activeNavigationId(pathname: string, search: string): string | null {
+  if (pathname !== '/worklist') {
+    const direct = navigationItems.find(item => item.to === pathname);
+    if (direct) return direct.id;
+    return navigationItems.flatMap(item => item.children ?? []).find(item => item.to === pathname)?.id ?? null;
+  }
+  const params = new URLSearchParams(search);
+  const quick = (params.get('quick') ?? '').toUpperCase().split(',');
+  if (params.get('assigned')?.toLowerCase() === 'me' || quick.includes('ASSIGNED_TO_ME')) return 'assigned';
+  if (params.get('priority')?.toLowerCase() === 'emergency' || quick.includes('EMERGENCY')) return 'emergency';
+  if (params.get('status')?.toLowerCase() === 'reported') return 'reporting';
+  return 'worklist';
+}
+
 export const navigationItems: NavigationItem[] = [
   { id: 'dashboard', label: 'Dashboard', to: '/dashboard', icon: 'LayoutCommon2x2', end: true },
   { id: 'worklist', label: 'Radiologist Worklist', to: '/worklist', icon: 'PatientStudyList' },
@@ -20,7 +36,6 @@ export const navigationItems: NavigationItem[] = [
     icon: 'status-alert',
   },
   { id: 'reporting', label: 'Reporting', to: '/worklist?status=reported', icon: 'Clipboard' },
-  { id: 'patients', label: 'Patients', to: '/', icon: 'MultiplePatients' },
   {
     id: 'management',
     label: 'Management Reports',

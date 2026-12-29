@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSystem } from '@ohif/core';
 import {
@@ -38,7 +38,7 @@ function getUserName(user: any): string {
     user?.name ||
     user?.profile?.preferred_username ||
     user?.preferred_username ||
-    'Dr Sarah Akello'
+    'PACS user'
   );
 }
 
@@ -60,7 +60,7 @@ function HealthIndicator({ state }: { state: HealthState | 'UNKNOWN' }) {
       />
       <span className="hidden text-sm font-medium xl:inline">
         {state === 'HEALTHY'
-          ? 'Systems healthy'
+          ? 'System online'
           : state === 'UNKNOWN'
             ? 'Health unavailable'
             : state === 'NOT_CONFIGURED'
@@ -75,12 +75,17 @@ export function DashboardHeader({
   onOpenNavigation,
   sidebarCollapsed,
   onToggleSidebar,
+  beforeNavigate,
 }: {
   onOpenNavigation: () => void;
   sidebarCollapsed: boolean;
   onToggleSidebar: () => void;
+  beforeNavigate?: () => boolean;
 }) {
-  const navigate = useNavigate();
+  const routerNavigate = useNavigate();
+  const navigate = (to: string) => {
+    if (!beforeNavigate || beforeNavigate()) routerNavigate(to);
+  };
   const { servicesManager } = useSystem();
   const { customizationService } = servicesManager.services as any;
   const { show } = useModal();
@@ -95,6 +100,35 @@ export function DashboardHeader({
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [appearanceError, setAppearanceError] = useState<string | null>(null);
+  const appearanceRevision = useRef(0);
+  const userSubject = user?.profile?.sub;
+
+  useEffect(() => {
+    if (!services || !userSubject) return;
+    let active = true;
+    const revision = ++appearanceRevision.current;
+    setAppearanceError(null);
+    services.account.getAppearance().then(appearance => {
+      if (active && revision === appearanceRevision.current) setAppearanceMode(appearance ?? 'dark');
+    }).catch(() => {
+      if (active && revision === appearanceRevision.current) setAppearanceError('Could not load account appearance.');
+    });
+    return () => { active = false; };
+  }, [services, userSubject, setAppearanceMode]);
+
+  const changeAppearance = (mode: 'light' | 'dark' | 'system') => {
+    const revision = ++appearanceRevision.current;
+    setAppearanceMode(mode);
+    setAppearanceError(null);
+    if (!services) {
+      setAppearanceError('Appearance is only saved in this browser.');
+      return;
+    }
+    void services.account.setAppearance(mode).catch(() => {
+      if (revision === appearanceRevision.current) setAppearanceError('Could not save appearance to your account.');
+    });
+  };
 
   const refreshHeaderState = useCallback(async () => {
     if (!services) return;
@@ -160,7 +194,7 @@ export function DashboardHeader({
     try {
       await services.account.changePassword(oldPassword, newPassword);
       setPasswordDialogOpen(false);
-      navigate('/logout?redirect_uri=' + encodeURIComponent(window.location.origin));
+      routerNavigate('/logout?redirect_uri=' + encodeURIComponent(window.location.origin));
     } catch (reason) {
       setPasswordError(
         reason instanceof Error ? reason.message : 'The password could not be changed.'
@@ -199,7 +233,8 @@ export function DashboardHeader({
 
   return (
     <TooltipProvider delayDuration={250}>
-      <header className="border-input/50 bg-card min-h-16 relative z-40 flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-2 shadow-sm sm:gap-3 sm:px-3 md:px-4 lg:flex-nowrap">
+      <header className="mswnh-dashboard-header min-h-16 relative z-40 flex shrink-0 flex-wrap items-center gap-2 border-b px-2 py-2 shadow-sm sm:gap-3 sm:px-3 md:px-4 lg:flex-nowrap">
+        {appearanceError && <span role="alert" className="text-destructive text-xs">{appearanceError}</span>}
         <Button
           type="button"
           variant="ghost"
@@ -234,7 +269,7 @@ export function DashboardHeader({
         <button
           type="button"
           onClick={() => navigate('/dashboard')}
-          className="focus-visible:ring-ring flex shrink-0 items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-1"
+          className="focus-visible:ring-ring flex shrink-0 items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-1 lg:min-w-[150px]"
           aria-label="Go to MSWNH PACS dashboard"
         >
           <img
@@ -243,7 +278,7 @@ export function DashboardHeader({
             className="h-9 w-auto object-contain sm:h-10"
           />
           <span className="hidden text-left md:block">
-            <span className="text-foreground block text-base font-semibold leading-tight">
+            <span className="text-foreground block text-lg font-bold leading-tight tracking-wide">
               MSWNH PACS
             </span>
           </span>
@@ -266,8 +301,8 @@ export function DashboardHeader({
             type="search"
             value={search}
             onChange={event => setSearch(event.target.value)}
-            placeholder="Patient, MRN, accession or Study UID"
-            className="h-9 w-full pl-8 pr-16"
+            placeholder="Search patients, MRN, studies, or accession no."
+            className="mswnh-dashboard-search h-9 w-full pl-9 pr-16"
           />
           <button
             type="submit"
@@ -362,7 +397,7 @@ export function DashboardHeader({
             <Button
               type="button"
               variant="ghost"
-              className="h-10 gap-2 px-2"
+              className="mswnh-dashboard-profile h-10 gap-2 px-2"
               aria-label="Open user profile menu"
             >
               <span className="bg-primary/20 text-primary flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold">
@@ -397,7 +432,7 @@ export function DashboardHeader({
             {(['light', 'dark', 'system'] as const).map(mode => (
               <DropdownMenuItem
                 key={mode}
-                onSelect={() => setAppearanceMode(mode)}
+                onSelect={() => changeAppearance(mode)}
                 aria-current={appearanceMode === mode ? 'true' : undefined}
               >
                 <span
@@ -416,6 +451,7 @@ export function DashboardHeader({
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onSelect={() => {
+                if (beforeNavigate && !beforeNavigate()) return;
                 setPasswordError(null);
                 setPasswordDialogOpen(true);
               }}

@@ -18,6 +18,7 @@ import { useWorklist } from '../hooks/useWorklist';
 import { mockRadiologists, MOCK_CURRENT_RADIOLOGIST_ID } from '../mock';
 import type { Study, StudyNote, StudyPriority, StudySortField } from '../models';
 import { getViewerLaunchUrl } from '../utils/getViewerLaunchUrl';
+import { setViewerWorklistContext, takeViewerWorklistContext } from '../utils/viewerWorklistContext';
 import { DeleteStudyDialog, DeletedStudies } from '../components/worklist/DeletedStudies';
 
 function getUserIdentity(user: any): { id: string | null; name: string } {
@@ -66,6 +67,13 @@ export function RadiologistWorklist() {
   const [priorityReason, setPriorityReason] = useState('');
   const [busyStudyId, setBusyStudyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (worklist.loading) return;
+    const previous = takeViewerWorklistContext();
+    if (!previous) return;
+    const main = document.getElementById('dashboard-main-content');
+    if (main) window.requestAnimationFrame(() => { main.scrollTop = previous.scrollTop; });
+  }, [worklist.loading]);
   const [confirmation, setConfirmation] = useState<{
     title: string;
     description: string;
@@ -120,9 +128,21 @@ export function RadiologistWorklist() {
         showNotice('This workflow record is not linked to an archived DICOM study.');
         return;
       }
+      const params = new URLSearchParams(window.location.search);
+      params.set('study', study.studyInstanceUid);
+      setViewerWorklistContext({
+        currentUid: study.studyInstanceUid,
+        studyUids: worklist.studies.map(item => item.studyInstanceUid),
+        query: worklist.query,
+        page: worklist.filters.page,
+        pageSize: worklist.filters.pageSize,
+        total: worklist.total,
+        returnSearch: `?${params.toString()}`,
+        scrollTop: document.getElementById('dashboard-main-content')?.scrollTop ?? 0,
+      });
       navigate(launchUrl);
     },
-    [navigate, showNotice]
+    [navigate, showNotice, worklist.studies, worklist.query, worklist.filters.page, worklist.filters.pageSize, worklist.total]
   );
 
   const openStudyInViewer = useCallback(

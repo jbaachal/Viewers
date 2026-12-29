@@ -6,7 +6,9 @@ import { DashboardSidebar } from './DashboardSidebar';
 import { TabletNavigation } from './TabletNavigation';
 import '../../dashboard.css';
 
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+export function DashboardShell({ children, viewer = false, beforeNavigate }: {
+  children: React.ReactNode; viewer?: boolean; beforeNavigate?: () => boolean;
+}) {
   const [navigationOpen, setNavigationOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
@@ -26,7 +28,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   }, [sidebarCollapsed]);
 
   return (
-    <div className="mswnh-dashboard bg-background text-foreground flex h-screen min-h-0 flex-col overflow-hidden">
+    <div className="mswnh-dashboard bg-background text-foreground fixed inset-0 flex min-h-0 flex-col overflow-hidden">
       <a
         href="#dashboard-main-content"
         className="mswnh-dashboard-skip-link bg-primary text-primary-foreground rounded-md px-4 py-2 text-sm font-semibold shadow-lg"
@@ -37,15 +39,21 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         onOpenNavigation={() => setNavigationOpen(true)}
         sidebarCollapsed={sidebarCollapsed}
         onToggleSidebar={() => setSidebarCollapsed(collapsed => !collapsed)}
+        beforeNavigate={beforeNavigate}
       />
       <div className="flex min-h-0 flex-1">
-        {!sidebarCollapsed && <DashboardSidebar />}
+        <DashboardSidebar
+          collapsed={sidebarCollapsed}
+          onExpand={() => setSidebarCollapsed(false)}
+          beforeNavigate={beforeNavigate}
+          viewer={viewer}
+        />
         <main
           id="dashboard-main-content"
           tabIndex={-1}
-          className="min-w-0 flex-1 overflow-y-auto"
+          className={`min-w-0 flex-1 ${viewer ? 'flex min-h-0 flex-col overflow-hidden' : 'overflow-y-auto'}`}
         >
-          {initializationError ? (
+          {initializationError && !viewer ? (
             <div className="mx-auto flex min-h-full max-w-2xl items-center justify-center p-6">
               <div
                 role="alert"
@@ -63,6 +71,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       <TabletNavigation
         open={navigationOpen}
         onClose={() => setNavigationOpen(false)}
+        beforeNavigate={beforeNavigate}
+        viewer={viewer}
       />
     </div>
   );

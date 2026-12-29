@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { setReportHasChanges } from '../viewer/viewerNavigationGuard';
 import { DicomMetadataStore, useSystem, utils } from '@ohif/core';
 import { useUserAuthentication } from '@ohif/ui-next';
 
@@ -230,6 +231,7 @@ export default function StudyReportPanel() {
   const [context, setContext] = useState<StudyContext | null>(null);
   const [report, setReport] = useState<StudyReport | null>(null);
   const [form, setForm] = useState<SaveStudyReportRequest>(EMPTY_FORM);
+  const originalForm = useRef<SaveStudyReportRequest>(EMPTY_FORM);
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -237,6 +239,10 @@ export default function StudyReportPanel() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const requestController = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setReportHasChanges(editing && JSON.stringify(form) !== JSON.stringify(originalForm.current));
+    return () => setReportHasChanges(false);
+  }, [editing, form]);
   const previewFrameRef = useRef<HTMLIFrameElement | null>(null);
   const canSign = useMemo(
     () => getRealmRoles(user).some(role => role.toUpperCase() === 'RADIOLOGIST'),
@@ -304,8 +310,7 @@ export default function StudyReportPanel() {
   );
 
   const beginEditing = () => {
-    setForm(
-      report
+    const initialForm = report
         ? {
             subject: report.subject,
             comparison: report.comparison,
@@ -315,8 +320,9 @@ export default function StudyReportPanel() {
             recommendation: report.recommendation || '',
             signReport: report.isReported,
           }
-        : EMPTY_FORM
-    );
+        : EMPTY_FORM;
+    originalForm.current = initialForm;
+    setForm(initialForm);
     setEditing(true);
     setError(null);
   };

@@ -31,4 +31,32 @@ describe('ApiAccountService', () => {
       }),
     });
   });
+
+  it('loads and saves appearance for the authenticated account', async () => {
+    fetchMock.mockResolvedValueOnce({ ...response(200), json: async () => ({ appearance: 'light' }) });
+    fetchMock.mockResolvedValueOnce(response());
+    const service = new ApiAccountService('http://localhost:5255', () => ({ Authorization: 'Bearer token' }));
+    expect(await service.getAppearance()).toBe('light');
+    await service.setAppearance('dark');
+    expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:5255/api/account/appearance', {
+      method: 'PUT',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer token' },
+      body: JSON.stringify({ appearance: 'dark' }),
+    });
+  });
+
+  it('waits for an in-flight save before loading after navigation', async () => {
+    let finishSave: (value: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise(resolve => { finishSave = resolve; }));
+    fetchMock.mockResolvedValueOnce({ ...response(200), json: async () => ({ appearance: 'light' }) });
+    const service = new ApiAccountService('', () => ({}));
+    const saving = service.setAppearance('light');
+    const loading = service.getAppearance();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    finishSave!(response());
+    await saving;
+    expect(await loading).toBe('light');
+  });
 });

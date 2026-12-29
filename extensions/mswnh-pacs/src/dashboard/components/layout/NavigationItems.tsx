@@ -1,43 +1,35 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Icons, Tooltip, TooltipContent, TooltipTrigger } from '@ohif/ui-next';
 
 import type { DemoRole } from '../../context/DashboardProvider';
-import { navigationItems } from './navigation';
+import { activeNavigationId, navigationItems } from './navigation';
+import { getViewerWorklistContext } from '../../utils/viewerWorklistContext';
 
-export function NavigationItems({ role, onNavigate }: { role: DemoRole; onNavigate?: () => void }) {
+export function NavigationItems({ role, onNavigate, collapsed = false, onExpand, beforeNavigate, viewer = false }: {
+  role: DemoRole; onNavigate?: () => void; collapsed?: boolean; onExpand?: () => void;
+  beforeNavigate?: () => boolean; viewer?: boolean;
+}) {
   const location = useLocation();
-  const currentQuery = new URLSearchParams(location.search);
+  const navigationId = useId();
+  const searchParams = new URLSearchParams(location.search);
+  const requestedUid = (searchParams.get('StudyInstanceUIDs') || searchParams.get('studyInstanceUIDs') || '').split(/[;,]/)[0];
+  const viewerContext = viewer ? getViewerWorklistContext(requestedUid) : null;
+  const activeId = viewer
+    ? activeNavigationId('/worklist', viewerContext?.returnSearch ?? '')
+    : activeNavigationId(location.pathname, location.search);
   const administration = navigationItems.find(item => item.id === 'administration');
   const administrationActive =
-    administration?.children?.some(item => item.to && isPathActive(item.to)) ?? false;
+    administration?.children?.some(item => item.id === activeId) ?? false;
   const [expandedItems, setExpandedItems] = useState<Set<string>>(
     () => new Set(administrationActive ? ['administration'] : [])
   );
-
-  function isPathActive(to: string) {
-    return location.pathname === to.split('?')[0];
-  }
 
   useEffect(() => {
     if (administrationActive) {
       setExpandedItems(items => new Set(items).add('administration'));
     }
   }, [administrationActive]);
-
-  const isItemActive = (to: string) => {
-    const [pathname, queryString] = to.split('?');
-    if (location.pathname !== pathname) return false;
-    if (!queryString) {
-      return (
-        pathname !== '/worklist' ||
-        !['assigned', 'priority', 'status'].some(key => currentQuery.has(key))
-      );
-    }
-    return Array.from(new URLSearchParams(queryString)).every(
-      ([key, value]) => currentQuery.get(key)?.toLowerCase() === value.toLowerCase()
-    );
-  };
 
   return (
     <nav
@@ -53,55 +45,65 @@ export function NavigationItems({ role, onNavigate }: { role: DemoRole; onNaviga
           const icon = (
             <Icons.ByName
               name={item.icon}
-              className="h-4 w-4 shrink-0"
+              className="h-5 w-5 shrink-0"
             />
           );
           if (visibleChildren?.length) {
             const expanded = expandedItems.has(item.id);
-            const childActive = visibleChildren.some(child => child.to && isItemActive(child.to));
+            const childActive = visibleChildren.some(child => child.id === activeId);
             return (
               <div key={item.id}>
                 <button
                   type="button"
-                  aria-expanded={expanded}
-                  aria-controls={`${item.id}-navigation-items`}
-                  onClick={() =>
+                  aria-expanded={expanded && !collapsed}
+                  aria-controls={expanded && !collapsed ? `${navigationId}-${item.id}` : undefined}
+                  aria-label={collapsed ? item.label : undefined}
+                  title={collapsed ? item.label : undefined}
+                  onClick={() => {
+                    if (collapsed) {
+                      onExpand?.();
+                      setExpandedItems(items => new Set(items).add(item.id));
+                      return;
+                    }
                     setExpandedItems(items => {
                       const next = new Set(items);
                       if (next.has(item.id)) next.delete(item.id);
                       else next.add(item.id);
                       return next;
-                    })
-                  }
-                  className={`focus-visible:ring-ring flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-base transition-colors focus-visible:outline-none focus-visible:ring-1 ${
+                    });
+                  }}
+                  className={`mswnh-nav-item focus-visible:ring-ring flex w-full items-center gap-3 rounded-md py-2.5 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 ${collapsed ? 'justify-center px-2' : 'px-3'} ${
                     childActive
-                      ? 'bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:bg-primary/10 hover:text-foreground'
+                      ? 'mswnh-nav-item-active'
+                      : ''
                   }`}
                 >
                   {icon}
-                  <span>{item.label}</span>
-                  <Icons.ChevronDown
+                  <span className={collapsed ? 'sr-only' : ''}>{item.label}</span>
+                  {!collapsed && <Icons.ChevronDown
                     className={`ml-auto h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
-                  />
+                  />}
                 </button>
-                {expanded && (
+                {expanded && !collapsed && (
                   <div
-                    id={`${item.id}-navigation-items`}
+                    id={`${navigationId}-${item.id}`}
                     className="border-input/60 ml-5 mt-1 flex flex-col gap-1 border-l pl-2"
                   >
                     {visibleChildren.map(child => {
-                      const active = child.to ? isItemActive(child.to) : false;
+                      const active = child.id === activeId;
                       return (
                         <Link
                           key={child.id}
                           to={child.to!}
-                          onClick={onNavigate}
+                          onClick={event => {
+                            if (beforeNavigate && !beforeNavigate()) { event.preventDefault(); return; }
+                            onNavigate?.();
+                          }}
                           aria-current={active ? 'page' : undefined}
-                          className={`focus-visible:ring-ring flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 ${
+                          className={`mswnh-nav-item focus-visible:ring-ring flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-1 ${
                             active
-                              ? 'bg-primary/20 text-primary'
-                              : 'text-muted-foreground hover:bg-primary/10 hover:text-foreground'
+                              ? 'mswnh-nav-item-active'
+                              : ''
                           }`}
                         >
                           <Icons.ByName
@@ -138,21 +140,26 @@ export function NavigationItems({ role, onNavigate }: { role: DemoRole; onNaviga
             );
           }
 
-          const isActive = isItemActive(item.to);
+          const isActive = item.id === activeId;
           return (
             <Link
               key={item.id}
               to={item.to}
-              onClick={onNavigate}
+              onClick={event => {
+                if (beforeNavigate && !beforeNavigate()) { event.preventDefault(); return; }
+                onNavigate?.();
+              }}
               aria-current={isActive ? 'page' : undefined}
-              className={`focus-visible:ring-ring flex items-center gap-3 rounded-md px-3 py-2 text-base transition-colors focus-visible:outline-none focus-visible:ring-1 ${
+              aria-label={collapsed ? item.label : undefined}
+              title={collapsed ? item.label : undefined}
+              className={`mswnh-nav-item focus-visible:ring-ring flex items-center gap-3 rounded-md py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 ${collapsed ? 'justify-center px-2' : 'px-3'} ${
                 isActive
-                  ? 'bg-primary/20 text-primary'
-                  : 'text-muted-foreground hover:bg-primary/10 hover:text-foreground'
+                  ? 'mswnh-nav-item-active'
+                  : ''
               }`}
             >
               {icon}
-              <span>{item.label}</span>
+              <span className={collapsed ? 'sr-only' : ''}>{item.label}</span>
             </Link>
           );
         })}
