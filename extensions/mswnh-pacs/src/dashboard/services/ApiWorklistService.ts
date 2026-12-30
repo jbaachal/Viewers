@@ -94,6 +94,7 @@ type ApiAlert = {
   title: string;
   message: string;
   dueAt: string;
+  occurredAt: string;
 };
 
 const statuses: Record<string, StudyStatus> = {
@@ -252,7 +253,7 @@ export class ApiWorklistService implements WorklistService {
       severity: alert.severity === 'Critical' ? 'CRITICAL' : 'WARNING',
       title: alert.title,
       message: alert.message,
-      occurredAt: alert.dueAt,
+      occurredAt: alert.occurredAt,
       acknowledged: false,
       studyId: alert.studyInstanceUid,
     }));

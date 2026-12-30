@@ -18,6 +18,25 @@ export class ApiAccountService implements AccountService {
     private readonly handleUnauthenticated?: () => void
   ) {}
 
+  async getReadNotificationIds(): Promise<string[]> {
+    const response = await fetch(`${this.baseUrl.replace(/\/$/, '')}/api/account/notifications/read`, {
+      headers: { Accept: 'application/json', ...this.getAuthorizationHeaders() },
+    });
+    if (response.status === 401) this.handleUnauthenticated?.();
+    if (!response.ok) throw new AccountApiError(response.status, 'Could not load notification read status.');
+    return response.json();
+  }
+
+  async markNotificationRead(id: string): Promise<void> {
+    const response = await fetch(`${this.baseUrl.replace(/\/$/, '')}/api/account/notifications/read`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...this.getAuthorizationHeaders() },
+      body: JSON.stringify({ id }),
+    });
+    if (response.status === 401) this.handleUnauthenticated?.();
+    if (!response.ok) throw new AccountApiError(response.status, 'Could not mark notification as read.');
+  }
+
   async getAppearance(): Promise<AccountAppearance | null> {
     await this.appearanceWrites.catch(() => undefined);
     const response = await fetch(`${this.baseUrl.replace(/\/$/, '')}/api/account/appearance`, {

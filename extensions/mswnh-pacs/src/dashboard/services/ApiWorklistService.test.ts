@@ -111,6 +111,7 @@ describe('ApiWorklistService', () => {
           title: 'Reporting SLA breached',
           message: 'Emergency CT study is 12 minutes overdue.',
           dueAt: '2026-09-10T10:30:00Z',
+          occurredAt: '2026-09-10T10:15:00Z',
         },
       ])
     );
@@ -122,6 +123,7 @@ describe('ApiWorklistService', () => {
       severity: 'CRITICAL',
       studyId: '1.2.3.4',
       acknowledged: false,
+      occurredAt: '2026-09-10T10:15:00Z',
     });
     expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:5255/api/worklist/alerts');
   });

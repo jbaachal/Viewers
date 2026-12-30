@@ -8,7 +8,7 @@ import { ErrorBoundary } from '@ohif/ui-next';
 // - anything else (including `'default'`) → WorkList (ui-next study list)
 import WorkList from './WorkList/WorkList';
 import LegacyWorkList from './LegacyWorkList/LegacyWorkList';
-import DataSourceWrapper from './DataSourceWrapper';
+import RootWorklistRoute from './RootWorklistRoute';
 import Local from './Local';
 import Debug from './Debug';
 import NotFound from './NotFound';
@@ -129,7 +129,7 @@ const createRoutes = ({
 
   const WorkListRoute = {
     path: '/',
-    children: DataSourceWrapper,
+    children: RootWorklistRoute,
     private: true,
     props: { children: WorkListComponent, servicesManager, extensionManager, commandsManager },
   };

@@ -59,4 +59,23 @@ describe('ApiAccountService', () => {
     await saving;
     expect(await loading).toBe('light');
   });
+
+  it('loads and records read notifications for the signed-in account', async () => {
+    fetchMock.mockResolvedValueOnce({ ...response(200), json: async () => ['dicom-device:1'] });
+    fetchMock.mockResolvedValueOnce(response());
+    const service = new ApiAccountService('http://localhost:5255', () => ({ Authorization: 'Bearer token' }));
+    expect(await service.getReadNotificationIds()).toEqual(['dicom-device:1']);
+    await service.markNotificationRead('dicom-device:2');
+    expect(fetchMock).toHaveBeenLastCalledWith('http://localhost:5255/api/account/notifications/read', {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer token' },
+      body: JSON.stringify({ id: 'dicom-device:2' }),
+    });
+  });
+
+  it('reports a failed notification acknowledgement', async () => {
+    fetchMock.mockResolvedValue(response(503));
+    const service = new ApiAccountService('', () => ({}));
+    await expect(service.markNotificationRead('dicom-device:2')).rejects.toThrow('Could not mark notification as read.');
+  });
 });

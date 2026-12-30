@@ -23,6 +23,8 @@ import {
 import type { DashboardAlert, HealthState } from '../../models';
 import { useDashboardContext, type DemoRole } from '../../context/DashboardProvider';
 import { useKampalaClock } from '../../hooks/useKampalaClock';
+import { formatKampalaDateTime } from '../../utils/formatDashboardDate';
+import { unreadNotifications } from './notifications';
 import { ChangePasswordDialog } from '../account/ChangePasswordDialog';
 
 const roleLabels: Record<DemoRole, string> = {
@@ -101,6 +103,10 @@ export function DashboardHeader({
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [appearanceError, setAppearanceError] = useState<string | null>(null);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
+  const locallyReadNotifications = useRef(new Set<string>());
+  const pendingNotifications = useRef(new Set<string>());
+  const notificationGeneration = useRef(0);
   const appearanceRevision = useRef(0);
   const userSubject = user?.profile?.sub;
 
@@ -132,25 +138,35 @@ export function DashboardHeader({
 
   const refreshHeaderState = useCallback(async () => {
     if (!services) return;
+    const generation = notificationGeneration.current;
     try {
-      const [workflowResult, deviceResult] = await Promise.allSettled([
+      const [workflowResult, deviceResult, readResult] = await Promise.allSettled([
         services.dataSource === 'LIVE'
           ? services.worklist.getAlerts()
           : services.dashboard.getSnapshot().then(snapshot => snapshot.alerts),
         demoRole === 'PACS_ADMIN'
           ? services.deviceInventory.getNotifications()
           : Promise.resolve([]),
+        services.dataSource === 'LIVE' ? services.account.getReadNotificationIds() : Promise.resolve([]),
       ]);
+      if (generation !== notificationGeneration.current) return;
+      if (readResult.status === 'rejected') {
+        setNotificationError('Could not load notification read status.');
+        return;
+      }
+      setNotificationError(workflowResult.status === 'rejected' || deviceResult.status === 'rejected'
+        ? 'Some notifications could not be loaded.' : null);
+      readResult.value.forEach(id => locallyReadNotifications.current.add(id));
       const workflowAlerts = workflowResult.status === 'fulfilled' ? workflowResult.value : [];
       const deviceAlerts = deviceResult.status === 'fulfilled' ? deviceResult.value : [];
-      setAlerts([
+      setAlerts(unreadNotifications([
         ...deviceAlerts.map(alert => ({
           ...alert,
           acknowledged: false,
           href: `/dashboard/administration/devices?device=${encodeURIComponent(alert.deviceId)}`,
         })),
         ...workflowAlerts,
-      ]);
+      ], locallyReadNotifications.current));
     } catch {
       setAlerts([]);
     }
@@ -167,6 +183,13 @@ export function DashboardHeader({
       setHealthState('UNKNOWN');
     }
   }, [demoRole, services]);
+
+  useEffect(() => {
+    notificationGeneration.current++;
+    locallyReadNotifications.current.clear();
+    pendingNotifications.current.clear();
+    setAlerts([]);
+  }, [userSubject]);
 
   useEffect(() => {
     void refreshHeaderState();
@@ -220,15 +243,29 @@ export function DashboardHeader({
   };
 
   const acknowledgeAlert = async (alertId: string) => {
+    const alert = alerts.find(item => item.id === alertId);
+    if (!alert || pendingNotifications.current.has(alertId)) return;
+    if (beforeNavigate && !beforeNavigate()) return;
+    pendingNotifications.current.add(alertId);
+    setNotificationError(null);
+    try {
     if (services?.dataSource === 'LIVE') {
-      const alert = alerts.find(item => item.id === alertId);
-      navigate(
+      await services.account.markNotificationRead(alertId);
+      locallyReadNotifications.current.add(alertId);
+      setAlerts(current => current.filter(item => item.id !== alertId));
+      routerNavigate(
         alert?.href ??
           (alert?.studyId ? `/worklist?study=${encodeURIComponent(alert.studyId)}` : '/worklist')
       );
-      return;
+    } else {
+      await services?.dashboard.acknowledgeAlert(alertId);
+      setAlerts(current => current.filter(item => item.id !== alertId));
     }
-    await services?.dashboard.acknowledgeAlert(alertId);
+    } catch {
+      setNotificationError('Could not mark the notification as read. Please try again.');
+    } finally {
+      pendingNotifications.current.delete(alertId);
+    }
   };
 
   return (
@@ -363,18 +400,19 @@ export function DashboardHeader({
           </Tooltip>
           <DropdownMenuContent
             align="end"
-            className="w-80"
+            className="max-h-[70vh] w-80 overflow-y-auto"
           >
             <DropdownMenuLabel>
               {services?.dataSource === 'LIVE' ? 'Live notifications' : 'Prototype notifications'}
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            {alerts.length === 0 && (
+            {notificationError && <div role="alert" className="text-destructive px-3 py-2 text-xs">{notificationError}</div>}
+            {alerts.length === 0 && !notificationError && (
               <div className="text-muted-foreground px-3 py-4 text-center text-sm">
                 No active notifications.
               </div>
             )}
-            {alerts.slice(0, 5).map(alert => (
+            {unreadAlerts.map(alert => (
               <DropdownMenuItem
                 key={alert.id}
                 className="items-start gap-2 p-2"
@@ -386,6 +424,9 @@ export function DashboardHeader({
                 <span>
                   <span className="block text-sm font-medium">{alert.title}</span>
                   <span className="text-muted-foreground block text-xs">{alert.message}</span>
+                  <time className="text-muted-foreground mt-1 block text-xs" dateTime={alert.occurredAt}>
+                    {Number.isNaN(Date.parse(alert.occurredAt)) ? 'Event time unavailable' : `Event time: ${formatKampalaDateTime(alert.occurredAt)} (Kampala)`}
+                  </time>
                 </span>
               </DropdownMenuItem>
             ))}
